@@ -1,12 +1,4 @@
-import type { Metadata } from "next";
-import "./globals.css";
-import { AuthProvider } from "@/components/auth-provider";
-
-export const metadata: Metadata = {
-  title: "Landlords and Tenants",
-  description: "A marketplace connecting landlords and tenants.",
-};
-
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en"><body><AuthProvider>{children}</AuthProvider></body></html>;
-}
+import type { Metadata } from 'next';
+import './globals.css';
+export const metadata: Metadata = { title: 'Landlords and Tenants', description: 'Find accommodation, list properties and arrange property viewings.' };
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) { return <html lang="en"><body>{children}</body></html>; }

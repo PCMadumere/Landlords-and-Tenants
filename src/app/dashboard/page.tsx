@@ -1,15 +1,19 @@
-import { redirect } from "next/navigation";
-import { createClient } from "@/utils/supabase/server";
-import DashboardClient from "./dashboard-client";
-
-export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ role?: string }> }) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/account?mode=signin");
-  const { data: profile } = await supabase.from("profiles").select("id,full_name,email,avatar_url,role").eq("id", user.id).single();
-  if (!profile) redirect("/account?error=profile_missing");
-  const requested = (await searchParams).role;
-  const allowed = profile.role === "admin" || !requested || requested === profile.role;
-  if (!allowed) redirect(`/dashboard?role=${profile.role}`);
-  return <DashboardClient role={profile.role} profile={profile} />;
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { createClient } from '@/utils/supabase/server';
+import { createProperty, updateViewing } from '@/app/actions';
+export default async function Dashboard(){const db=await createClient();const {data:{user}}=await db.auth.getUser();if(!user)redirect('/account');const {data:profile}=await db.from('profiles').select('*').eq('id',user.id).single();if(!profile||!profile.is_active)redirect('/account?error=account_unavailable');
+ const isLister=['landlord','caretaker'].includes(profile.role);const isAdmin=profile.role==='admin';
+ let properties:any[]=[];let viewings:any[]=[];let users:any[]=[];
+ if(isLister){const {data}=await db.from('properties').select('id,title,area,status,annual_rent').eq('owner_id',user.id).order('created_at',{ascending:false});properties=data||[];const {data:v}=await db.from('viewing_requests').select('id,preferred_at,status,message,properties(title),profiles!viewing_requests_tenant_id_fkey(full_name,email)').eq('landlord_id',user.id).order('created_at',{ascending:false});viewings=v||[];}
+ if(profile.role==='tenant'){const {data}=await db.from('viewing_requests').select('id,preferred_at,status,message,properties(title,area)').eq('tenant_id',user.id).order('created_at',{ascending:false});viewings=data||[];}
+ if(isAdmin){const {data}=await db.from('profiles').select('id,full_name,email,role,is_active,created_at').order('created_at',{ascending:false}).limit(100);users=data||[];const {data:p}=await db.from('properties').select('id,title,area,status,annual_rent').order('created_at',{ascending:false}).limit(100);properties=p||[];const {data:v}=await db.from('viewing_requests').select('id,preferred_at,status,properties(title)').order('created_at',{ascending:false}).limit(100);viewings=v||[];}
+ return <main className="shell"><header className="nav"><Link className="logo" href="/">Landlords <span>&</span> Tenants</Link><div className="navlinks"><span>{profile.full_name||profile.email} · {profile.role}</span><form action="/auth/signout" method="post"><button className="btn">Sign out</button></form></div></header><div className="dashhead"><div><span className="eyebrow">ACCOUNT DASHBOARD</span><h1 style={{fontFamily:'Manrope',margin:'6px 0'}}>Welcome{profile.full_name?`, ${profile.full_name}`:''}</h1><p className="muted">Manage your {profile.role==='tenant'?'viewing requests':isAdmin?'platform':'properties and viewing requests'}.</p></div></div>
+ {isLister&&<><section className="section"><h2>List a property</h2><form action={createProperty} className="panel" style={{margin:'20px 0',maxWidth:720}}><div className="field"><label>Property title</label><input name="title" required placeholder="e.g. Two-bedroom flat"/></div><div className="field"><label>Area / neighbourhood</label><input name="area" required placeholder="e.g. Ifite, Awka"/></div><div className="field"><label>Address (optional)</label><input name="address"/></div><div className="field"><label>Property type</label><select name="property_type"><option>Lodge</option><option>Room in a lodge</option><option>Self-contained</option><option>Studio apartment</option><option>1-bedroom flat</option><option>2-bedroom flat</option><option>3-bedroom flat</option></select></div><div className="field"><label>Annual rent (₦)</label><input name="annual_rent" type="number" min="1" required/></div><div className="field"><label>Description</label><textarea name="description" rows={4}/></div><button className="btn primary">Submit for admin review</button></form></section><h2>Your properties</h2><PropertyTable rows={properties}/></>}
+ {profile.role==='tenant'&&<section className="section"><h2>Your viewing requests</h2><ViewingList rows={viewings}/></section>}
+ {(isLister||isAdmin)&&<section className="section"><h2>{isAdmin?'All viewing requests':'Viewing requests'}</h2><ViewingList rows={viewings} canRespond={isLister||isAdmin}/></section>}
+ {isAdmin&&<section className="section"><h2>User accounts</h2><table className="table"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th></tr></thead><tbody>{users.map(u=><tr key={u.id}><td>{u.full_name||'—'}</td><td>{u.email}</td><td>{u.role}</td><td>{u.is_active?'Active':'Deactivated'}</td></tr>)}</tbody></table><p className="muted">Account activation controls and audit history are defined in the database migration; administrative write controls require a separately authorised server action before production use.</p></section>}
+ </main>;
 }
+function PropertyTable({rows}:{rows:any[]}){return rows.length?<table className="table"><thead><tr><th>Property</th><th>Area</th><th>Rent/year</th><th>Review status</th></tr></thead><tbody>{rows.map(r=><tr key={r.id}><td>{r.title}</td><td>{r.area}</td><td>₦{Number(r.annual_rent).toLocaleString('en-NG')}</td><td>{r.status}</td></tr>)}</tbody></table>:<div className="empty">No properties have been submitted yet.</div>}
+function ViewingList({rows,canRespond=false}:{rows:any[];canRespond?:boolean}){return rows.length?<div className="stack">{rows.map(v=><article className="card cardbody" key={v.id}><h3>{v.properties?.title||'Property viewing'}</h3><p className="muted">Preferred: {new Date(v.preferred_at).toLocaleString()} · Status: <strong>{v.status}</strong></p>{v.message&&<p>{v.message}</p>}{canRespond&&v.status==='pending'&&<div style={{display:'flex',gap:8}}><form action={updateViewing}><input type="hidden" name="id" value={v.id}/><input type="hidden" name="status" value="approved"/><button className="btn primary">Approve</button></form><form action={updateViewing}><input type="hidden" name="id" value={v.id}/><input type="hidden" name="status" value="declined"/><button className="btn">Decline</button></form></div>}</article>)}</div>:<div className="empty">No viewing requests yet.</div>}

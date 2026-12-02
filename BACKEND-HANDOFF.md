@@ -1,31 +1,32 @@
-# Backend handoff — Awka Direct
+# Backend handoff — Landlords and Tenants
+
+## Architecture
+- Next.js 15 App Router for pages, server actions and route handlers.
+- Supabase Auth for Google OAuth.
+- Supabase PostgreSQL with RLS for application data.
+- Supabase Storage planned for property and profile media.
+- Vercel hosting.
 
 ## Roles
-- `tenant`: browse public listings; create viewing requests only after a successful Google OAuth session.
-- `landlord`: submit and manage their own property listings and room options.
-- `caretaker`: submit and manage listings they are authorised to manage.
-- `admin`: review listings, manage reports, and manage accounts. Admin permissions must be assigned securely, never by a public role selector.
+- Visitor: browse approved properties.
+- Tenant: profile, favourites and inspection requests.
+- Landlord: manage own property listings and respond to inspection requests.
+- Caretaker: same listing workflow, but production must add explicit property assignments and proof of authority.
+- Admin: server-assigned role only; moderate listings and accounts.
 
-## Suggested tables
-- `profiles`: `id` (auth user UUID), `full_name`, `email`, `phone`, `role`, `google_verified_at`, `account_status`, `avatar_path`, `created_at`, `updated_at`.
-- `properties`: `id`, `owner_id`, `title`, `property_type`, `area`, `address_or_directions`, `description`, `annual_rent`, `other_charges`, `bedrooms`, `bathrooms`, `availability`, `listing_status`, `verification_status`, `reviewed_by`, `reviewed_at`, timestamps.
-- `property_rooms`: `id`, `property_id`, `room_name`, `annual_rent`, `available_count`, `features`.
-- `property_media`: `id`, `property_id`, `room_id` nullable, `storage_path`, `media_type`, `caption`, `sort_order`.
-- `viewing_requests`: `id`, `property_id`, `tenant_id`, `preferred_date`, `preferred_time`, `message`, `status`, timestamps.
-- `property_reports`: `id`, `property_id`, `reporter_id`, `reason`, `details`, `status`, `reviewed_by`, `reviewed_at`, timestamps.
-- `admin_audit_log`: `id`, `admin_id`, `action`, `entity_type`, `entity_id`, `notes`, `created_at`.
+## Viewing workflow
+Property listing → tenant requests viewing → landlord approves/declines → tenant physically inspects → tenant and landlord agree directly → payment outside the platform. No reservation, payment, deposit, wallet or escrow features.
 
-## Storage buckets
-- `property-photos`: listing images.
-- `room-photos`: sample room images.
-- `profile-photos`: profile pictures.
-- `property-documents`: supporting files; private by default and visible only to the listing owner and authorised admins.
+## Database
+The migrations create/extend `profiles`, `properties`, `property_media`, `viewing_requests`, `favourites`, `property_reports` and `audit_logs`. The original migration must run first.
 
-## Required access rules
-- Public visitors can read only published listings and their public room/price details.
-- Tenants must have a validated Google OAuth session before creating viewing requests.
-- Landlords/caretakers can insert and update only listings they own/manage. New or edited listings should return to `pending_review`.
-- Only admins can approve/reject listings, resolve reports, or suspend/reactivate accounts.
-- Never store Google access tokens or raw credentials in `localStorage`.
-- Keep uploaded documents private, validate file MIME type/size server-side, and use signed URLs when appropriate.
-- A Google OAuth login confirms control of a Google account; it does not verify property ownership or authority to let.
+## Security rules
+- RLS is enabled for marketplace tables.
+- Public property reads are limited to approved listings and suitable availability states.
+- Owners can create/manage their own listings; moderation must be server-side and admin-only.
+- Tenants can create their own viewing requests; the database derives the landlord from the property record.
+- Admin is never a public registration option.
+- Do not expose service-role credentials to browser code.
+
+## Outstanding work
+Admin write actions, audit log event capture, storage buckets and policies, caretaker assignments, notifications, full profile controls, reports UI, and automated security tests remain before production launch.

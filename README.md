@@ -1,35 +1,56 @@
-# Landlords-and-Tenants — Next.js migration
+# Landlords and Tenants
 
-## Run locally
-```bash
-npm install
-npm run dev
-```
-Open http://localhost:3000.
+A Next.js 15 + Supabase rental marketplace. The initial market can be Awka, Anambra State, but the product brand is **Landlords and Tenants**.
 
-## Routes
-- `/` — public marketplace
-- `/account` — account / Google sign-in demo
-- `/dashboard?role=tenant` — tenant preview
-- `/dashboard?role=landlord` — landlord preview
-- `/dashboard?role=caretaker` — caretaker preview
-- `/dashboard?role=admin` — admin preview
+## Current implemented scope
 
-## Migration status
-This first-pass migration retains the supplied design, CSS, HTML markup and existing client-side demo behaviour. The old DOM-based JavaScript is loaded on the matching Next.js route as a temporary compatibility bridge. This is a Next.js project, but the legacy interactions have not yet been rewritten into idiomatic React components/hooks.
+- Public home page reads approved, available property listings from Supabase.
+- Google OAuth account entry for Tenant, Landlord and Caretaker.
+- OAuth callback exchanges the code and attempts one-time role onboarding.
+- Server-rendered dashboard with role-aware views.
+- Landlords/caretakers can submit property listings for admin review.
+- Tenants can request an inspection on an approved property.
+- Landlords/caretakers can approve or decline requests for their own properties.
+- No reservations, deposits, online payments or rent collection.
+- Supabase RLS migration for properties, viewing requests, favourites, reports and audit-log read access.
 
-Google sign-in is simulated. No Supabase project, OAuth credentials, real database, cloud file uploads, email or push notifications are configured. Demo data remains in this browser's localStorage.
+## Requirements
 
-Before production, refactor the legacy script into React components and connect Supabase Auth, PostgreSQL, Storage and server-enforced permissions. Admin permissions must never be controlled by a public role selector.
+- Node.js 20.9+
+- Supabase project with Google provider configured
+- Vercel (or another Next.js host)
 
-The original `.git` history was not copied. This keeps the migration separate and protects the original repository.
+## Local setup
 
-## Authentication and role onboarding update
+1. Install dependencies: `npm install`
+2. Copy `.env.example` to `.env.local`.
+3. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` using the Supabase project values. Never put a service-role key in a `NEXT_PUBLIC_` variable.
+4. Run the SQL migrations in `supabase/migrations/` in filename order. The original profiles migration must run before `202611180001_marketplace_core.sql`.
+5. In Supabase Authentication → URL Configuration, set the local Site URL to `http://localhost:3000` and add `http://localhost:3000/auth/callback` as a redirect URL. Add your exact Vercel domain's `/auth/callback` URL too.
+6. In Google Cloud OAuth settings, use the Supabase Auth callback URL as the authorised redirect URI (not your Next.js callback URL).
+7. Start: `npm run dev`.
 
-This project uses Supabase Google OAuth. Copy `.env.example` to `.env.local` and add your Supabase project URL and publishable key. Never commit `.env.local`.
+## Build and deploy
 
-Before testing Google sign-in, run the SQL migration in `supabase/migrations/202611070001_role_onboarding.sql` in the Supabase SQL Editor. The OAuth callback exchanges the code, then calls `set_my_initial_role` to save the selected public role (tenant, landlord, or caretaker). Admin is never selectable during public onboarding and must be assigned through a trusted administrative process.
+- `npm run build`
+- Configure the two public Supabase variables in Vercel for each environment you deploy to.
+- Push the project to the existing GitHub repository and deploy from the intended branch.
 
-The Next.js 15 session refresh entry point is `src/middleware.ts`. The dashboard page also checks the authenticated user and profile on the server. Middleware is not the security boundary: database access must continue to be protected with Supabase Row Level Security policies.
+## Important limitations before production
 
-The legacy dashboard is still a browser-side prototype and stores marketplace demo data locally. This update does not turn property, viewing, favourite, report, or moderation data into production database workflows. Those require their own tables, server-side operations, and RLS policies before launch.
+This is a cleaned MVP foundation, not a fully production-certified marketplace. Before public launch, complete and test:
+
+- Property image upload and private/public storage bucket policies.
+- Admin UI actions to approve/reject/suspend properties and activate/deactivate users.
+- Audit-log write triggers for every administrative action.
+- Caretaker-to-property assignment/authority model.
+- Tenant cancellation/completion workflows and landlord notification delivery.
+- Search filters, pagination, favourites UI, reports UI and notifications.
+- Profile editing, account deletion/data retention and abuse prevention.
+- End-to-end tests and RLS tests using separate tenant, landlord and admin accounts.
+
+Google OAuth verifies control of a Google account; it does not prove identity, property ownership or caretaker authority. A viewing request is not a reservation. All payments happen outside this platform after physical inspection and agreement.
+
+## Existing repository
+
+Keep the Git repository name `Landlords-and-Tenants`. Do not commit `.env.local`, credentials, `node_modules` or `.next`.
